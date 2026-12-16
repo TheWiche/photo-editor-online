@@ -1,12 +1,27 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const COOP_COEP = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' };
 
+/**
+ * Cloudflare Pages rechaza archivos de más de 25 MiB. El motor ONNX/WASM (~28 MB) se descarga en
+ * tiempo de ejecución desde jsDelivr y se guarda en la Cache API (ver src/ai/worker.ts), así que
+ * la copia que Vite emite al empaquetar onnxruntime-web nunca se usa: se elimina del build.
+ */
+const dropOrtWasm = (): Plugin => ({
+  name: 'drop-ort-wasm',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_opts, bundle) {
+    for (const name of Object.keys(bundle)) if (name.endsWith('.wasm')) delete bundle[name];
+  },
+});
+
 export default defineConfig({
   resolve: { dedupe: ['onnxruntime-web'] },
   plugins: [
+    dropOrtWasm(),
     react(),
     VitePWA({
       // Service worker propio (src/sw.ts): precache de la app, sin modelos de IA, con «Compartir» y actualización bajo demanda.

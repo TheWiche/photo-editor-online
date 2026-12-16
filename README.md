@@ -63,3 +63,10 @@ Si el navegador borra los datos del sitio, los módulos deben volver a instalars
 | `nsfw`      | Detectar contenido sensible                          |
 
 Cada módulo declara su tamaño y el modelo que usa en `src/core/contracts.ts`.
+
+### Nota sobre el tamaño de archivos en Cloudflare Pages
+
+Pages rechaza archivos de más de 25 MiB. El motor de IA (ONNX Runtime WASM, ~28 MB) **no se incluye en `dist/`**:
+se descarga una sola vez desde jsDelivr al instalar el primer módulo y se guarda en la Cache API
+(ver `src/ai/worker.ts`). El plugin `dropOrtWasm` de `vite.config.ts` elimina la copia sobrante del build.
+Por eso el primer módulo que se instala necesita conexión a `cdn.jsdelivr.net` y `huggingface.co`.
