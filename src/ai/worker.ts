@@ -85,8 +85,17 @@ function getTF(): Promise<Any> {
     T.env.cacheKey = TRANSFORMERS_CACHE;
     T.env.useWasmCache = true; // guarda el binario WASM de su ONNX Runtime en la misma caché
     // Inyectamos la señal de cancelación de la tarea en curso en todas las descargas.
-    T.env.fetch = (input: string | URL, init?: RequestInit) =>
-      fetch(input, { ...(init ?? {}), signal: currentSignal ?? init?.signal ?? undefined });
+    T.env.fetch = async (input: string | URL, init?: RequestInit) => {
+      try {
+        return await fetch(input, { ...(init ?? {}), signal: currentSignal ?? init?.signal ?? undefined });
+      } catch (e) {
+        if (currentSignal?.aborted) throw e;
+        const u = String(input);
+        let where = u.slice(0, 80);
+        try { const x = new URL(u); where = x.host + '/…/' + x.pathname.split('/').slice(-1)[0].slice(0, 40); } catch { /* URL relativa */ }
+        throw new Error(`${e instanceof Error ? e.message : e} → ${where}`);
+      }
+    };
     return T;
   });
   tfPromise.catch(() => {

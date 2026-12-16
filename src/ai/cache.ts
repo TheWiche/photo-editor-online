@@ -365,7 +365,12 @@ export async function cachedFetch(url: string, opts: CachedFetchOptions = {}): P
   if (signal?.aborted) throw new CancelledError();
   let res: Response;
   try {
-    res = await fetch(url, { signal, mode: 'cors', credentials: 'omit' });
+    try {
+      res = await fetch(url, { signal, mode: 'cors', credentials: 'omit' });
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      throw new Error(`${e instanceof Error ? e.message : e} → ${hostOf(url)}`);
+    }
   } catch (err) {
     if (signal?.aborted) throw new CancelledError();
     throw new Error(`No se pudo descargar ${label}. ¿Hay conexión a internet? (${(err as Error).message})`);
@@ -422,4 +427,9 @@ export async function cachedBlobUrl(url: string, type: string, opts: CachedFetch
   const res = await cachedFetch(url, opts);
   const blob = await res.blob();
   return URL.createObjectURL(new Blob([blob], { type }));
+}
+
+/** Host de una URL, para mensajes de error legibles. */
+function hostOf(url: string): string {
+  try { return new URL(url).host + new URL(url).pathname.split('/').slice(-1)[0].slice(0, 40).replace(/^/, '/…/'); } catch { return url.slice(0, 60); }
 }
