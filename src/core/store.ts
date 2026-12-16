@@ -394,6 +394,7 @@ export const useEditor = create<EditorState>()((set, get) => {
         doc: prev.doc, masks: prev.masks, lastKey: null, dirty: true,
       });
       if ('selection' in prev) restoreSelection(prev.selection ?? null);
+      if (prev.doc && s.doc && (prev.doc.width !== s.doc.width || prev.doc.height !== s.doc.height)) get().fitToScreen();
       set({ cropRect: cropRectFor(get().tool, get().doc, get().cropRatio) });
     },
 
@@ -407,6 +408,7 @@ export const useEditor = create<EditorState>()((set, get) => {
         doc: next.doc, masks: next.masks, lastKey: null, dirty: true,
       });
       if ('selection' in next) restoreSelection(next.selection ?? null);
+      if (next.doc && s.doc && (next.doc.width !== s.doc.width || next.doc.height !== s.doc.height)) get().fitToScreen();
       set({ cropRect: cropRectFor(get().tool, get().doc, get().cropRatio) });
     },
 

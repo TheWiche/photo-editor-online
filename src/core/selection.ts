@@ -363,7 +363,7 @@ export function magicWand(img: ImageData, x: number, y: number, tolerance: numbe
 export function quickSelectDab(img: ImageData, sel: SelData, cx: number, cy: number, radius: number, tolerance: number, subtract: boolean): Rect | null {
   const { width: w, height: h, data: d } = img;
   const r = Math.max(1, radius);
-  const reach = r * 2.5;
+  const reach = r * 4;
   const x0 = Math.max(0, Math.floor(cx - reach)), y0 = Math.max(0, Math.floor(cy - reach));
   const x1 = Math.min(w - 1, Math.ceil(cx + reach)), y1 = Math.min(h - 1, Math.ceil(cy + reach));
   if (x1 < x0 || y1 < y0) return null;

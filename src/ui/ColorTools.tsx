@@ -132,7 +132,7 @@ export function CurvesEditor({ adj, apply, hist }: { adj: Adjustments; apply: Ap
   return (
     <div className="curves">
       <div className="panel-row gap">
-        <Segmented label="Canal" value={ch} onChange={(c) => { setCh(c); setActive(null); }} options={[
+        <Segmented<Ch> label="Canal" value={ch} onChange={(c) => { setCh(c); setActive(null); }} options={[
           { value: 'rgb', label: 'RGB', title: 'Luminosidad (los tres canales)' },
           { value: 'r', label: 'R', title: 'Canal rojo (más rojo ↑ / más cian ↓)' },
           { value: 'g', label: 'G', title: 'Canal verde (más verde ↑ / más magenta ↓)' },
@@ -237,7 +237,7 @@ export function HslEditor({ adj, apply }: { adj: Adjustments; apply: ApplyAdj })
   return (
     <div className="hsl">
       <div className="panel-row gap">
-        <Segmented label="Propiedad" value={mode} onChange={setMode} options={[
+        <Segmented<'hue' | 'sat' | 'lum'> label="Propiedad" value={mode} onChange={setMode} options={[
           { value: 'hue', label: 'Tono', title: 'Cambiar el matiz de cada color' },
           { value: 'sat', label: 'Saturación', title: 'Intensidad de cada color' },
           { value: 'lum', label: 'Luminancia', title: 'Claridad de cada color' },
@@ -274,7 +274,7 @@ export function ColorBalanceEditor({ adj, apply }: { adj: Adjustments; apply: Ap
   return (
     <div className="cbalance">
       <div className="panel-row gap">
-        <Segmented label="Rango tonal" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.id, label: r.label }))} />
+        <Segmented<'shadows' | 'midtones' | 'highlights'> label="Rango tonal" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.id, label: r.label }))} />
         <button type="button" className="slider-reset" disabled={isNeutralColorBalance(adj.colorBalance)} title="Restablecer balance" aria-label="Restablecer balance de color"
           onClick={() => apply({ colorBalance: undefined }, `cb:reset:${Date.now()}`, 'Restablecer balance de color')}><Icon name="reset" size={12} /></button>
       </div>

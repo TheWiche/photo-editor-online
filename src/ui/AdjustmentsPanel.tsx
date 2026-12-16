@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Adjustments, Layer } from '../core/contracts';
-import { DEFAULT_ADJUSTMENTS, isDefaultAdjustments } from '../core/defaults';
+import { DEFAULT_ADJUSTMENTS, isDefaultAdjustments, isNeutralColorBalance, isNeutralCurves, isNeutralHsl, isNeutralLevels, type BasicAdjustmentKey } from '../core/defaults';
+import { getSelection } from '../core/selection';
+import { ColorBalanceEditor, CurvesEditor, HslEditor, LevelsEditor, Section, useHistogram, type ApplyAdj } from './ColorTools';
+import { useHasSelection } from './tools/common';
+import { useUI } from './uiStore';
 import { compositor, createCanvas, ctx2d, renderAdjusted, type AnyCanvas } from '../core/render';
 import { selectActiveLayer, useEditor } from '../core/store';
 import { ADJUSTMENT_GROUPS, FILTER_PRESETS, scalePreset, type FilterPreset } from '../core/tools';
@@ -23,22 +27,56 @@ function CompareButton() {
   );
 }
 
+/**
+ * Aplica ajustes a la capa activa. Si hay una selección y la capa activa no es de ajuste,
+ * crea una CAPA DE AJUSTE limitada a la selección (no destructivo) y la deja activa.
+ */
+export function applyAdjustmentsSmart(layer: Layer, patch: Partial<Adjustments>, coalesce: string, label: string, replace = false) {
+  const ed = useEditor.getState();
+  const sel = getSelection();
+  if (sel && layer.kind !== 'adjustment') {
+    ed.addAdjustmentLayer(patch, sel, `Ajuste (selección)`);
+    useUI.getState().toast('Creada una capa de ajuste limitada a la selección', 'success');
+    return;
+  }
+  ed.applyAdjustments(patch, { layerId: layer.id, label, coalesce: `${coalesce}:${layer.id}`, replace });
+}
+
+function SelectionNotice({ layer }: { layer: Layer }) {
+  const has = useHasSelection();
+  if (layer.kind === 'adjustment') {
+    return <p className="notice">Capa de ajuste{layer.bitmap ? ' con región' : ''}: afecta a todas las capas de debajo{layer.bitmap ? ', sólo dentro de su zona' : ''}. Puedes ocultarla, cambiar su opacidad o borrarla en Capas.</p>;
+  }
+  if (!has) return null;
+  return <p className="notice"><Icon name="selRect" size={14} /> Hay una selección activa: el próximo ajuste creará una capa de ajuste que sólo actúa dentro de ella.</p>;
+}
+
 export function AdjustmentsPanel() {
   const layer = useEditor(selectActiveLayer);
   const ed = useEditor.getState();
   if (!layer) return <NoLayer />;
+  return <AdjustmentsBody layer={layer} ed={ed} />;
+}
+
+function AdjustmentsBody({ layer, ed }: { layer: Layer; ed: ReturnType<typeof useEditor.getState> }) {
   const a = layer.adjustments;
-  const set = (key: keyof Adjustments, v: number | boolean) =>
-    ed.applyAdjustments({ [key]: v }, { layerId: layer.id, label: 'Ajuste', coalesce: `adj:${layer.id}:${key}` });
+  const hist = useHistogram(layer);
+  const set = (key: BasicAdjustmentKey, v: number | boolean) => applyAdjustmentsSmart(layer, { [key]: v }, `adj:${key}`, 'Ajuste');
+  const apply: ApplyAdj = (patch, coalesce, label) => applyAdjustmentsSmart(layer, patch, coalesce, label);
   return (
     <div className="adjust-panel">
       <div className="panel-row">
         <p className="panel-hint">Ajustes no destructivos de «{layer.name}»: puedes cambiarlos o quitarlos cuando quieras.</p>
       </div>
+      <SelectionNotice layer={layer} />
       <div className="panel-row gap">
         <CompareButton />
         <button type="button" className="btn btn-sm" disabled={isDefaultAdjustments(a)} onClick={() => ed.resetAdjustments(layer.id)}>
           <Icon name="reset" size={15} /> Restablecer
+        </button>
+        <button type="button" className="btn btn-sm" title="Capa que ajusta todo lo que tiene debajo (con la selección, sólo esa zona)"
+          onClick={() => ed.addAdjustmentLayer({}, getSelection(), getSelection() ? 'Ajuste (selección)' : 'Capa de ajuste')}>
+          <Icon name="plus" size={15} /> Capa de ajuste
         </button>
       </div>
       {ADJUSTMENT_GROUPS.map((g) => (
@@ -58,6 +96,22 @@ export function AdjustmentsPanel() {
           )}
         </fieldset>
       ))}
+      <fieldset className="adj-group">
+        <legend>Color avanzado</legend>
+        <Section title="Curvas" changed={!isNeutralCurves(a.curves)} defaultOpen
+          help="Redibuja la respuesta tonal: arriba aclara, abajo oscurece. Una «S» suave añade contraste.">
+          <CurvesEditor adj={a} apply={apply} hist={hist} />
+        </Section>
+        <Section title="Niveles" changed={!isNeutralLevels(a.levels)} help="Fija el punto negro, el blanco y los medios tonos mirando el histograma.">
+          <LevelsEditor adj={a} apply={apply} hist={hist} />
+        </Section>
+        <Section title="HSL por color" changed={!isNeutralHsl(a.hsl)} help="Cambia tono, saturación o luminancia de un rango de color sin tocar los demás.">
+          <HslEditor adj={a} apply={apply} />
+        </Section>
+        <Section title="Balance de color" changed={!isNeutralColorBalance(a.colorBalance)} help="Tiñe por separado sombras, medios tonos y luces (p. ej. sombras frías y luces cálidas).">
+          <ColorBalanceEditor adj={a} apply={apply} />
+        </Section>
+      </fieldset>
     </div>
   );
 }
@@ -111,12 +165,15 @@ export function FiltersPanel() {
   const current = FILTER_PRESETS.find((p) => p.id !== 'none' && matches(layer.adjustments, p, intensity / 100))
     ?? (isDefaultAdjustments(layer.adjustments) ? FILTER_PRESETS[0] : null);
 
-  const apply = (p: FilterPreset, k = intensity / 100) =>
+  const apply = (p: FilterPreset, k = intensity / 100) => {
+    if (getSelection() && layer.kind !== 'adjustment') { applyAdjustmentsSmart(layer, scalePreset(p, k), `filter:${p.id}`, `Filtro ${p.name}`); return; }
     ed.applyAdjustments(scalePreset(p, k), { layerId: layer.id, replace: true, label: `Filtro ${p.name}`, coalesce: `filter:${layer.id}:${p.id}` });
+  };
 
   return (
     <div className="filters-panel">
       <p className="panel-hint">Un filtro es una combinación de ajustes. Elige uno y afínalo después en «Ajustes».</p>
+      <SelectionNotice layer={layer} />
       <div className="preset-grid" role="radiogroup" aria-label="Filtros">
         {FILTER_PRESETS.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={current?.id === p.id}

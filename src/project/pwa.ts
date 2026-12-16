@@ -63,6 +63,10 @@ export async function promptInstall(): Promise<boolean> {
 }
 
 /** Activa la versión nueva y recarga. */
-export function applyUpdate() { void updateSW?.(true); }
+export function applyUpdate() {
+  // Recarga en cuanto la versión nueva toma el control (no depende de que workbox-window dispare su propio evento).
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  void updateSW?.(false); // sólo envía SKIP_WAITING al worker en espera
+}
 
 export async function checkForUpdate(): Promise<void> { await registration?.update().catch(() => {}); }
