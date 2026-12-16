@@ -32,7 +32,18 @@ const abs = (u: string) => new URL(u, sw.registration.scope).href;
 const precached = new Set(manifest.map((m) => abs(m.url)));
 const SHELL = abs('index.html');
 
+/**
+ * Una respuesta «redirigida» (p. ej. Cloudflare redirige /index.html -> /) NO se puede servir a una navegación:
+ * Chrome la rechaza con ERR_FAILED. La copiamos a una respuesta limpia, sin la marca de redirección.
+ */
+async function clean(res: Response): Promise<Response> {
+  if (!res.redirected) return res;
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 sw.addEventListener('install', (event) => {
+  // Se activa de inmediato: así un worker defectuoso instalado antes se reemplaza solo, sin que el usuario deba hacer nada.
+  void sw.skipWaiting();
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     // 'reload' evita que la caché HTTP del navegador nos entregue versiones antiguas.
@@ -40,7 +51,7 @@ sw.addEventListener('install', (event) => {
       if (await cache.match(u)) return;
       const res = await fetch(new Request(u, { cache: 'reload' }));
       if (!res.ok) throw new Error(`Precache: ${u} -> ${res.status}`);
-      await cache.put(u, res);
+      await cache.put(u, await clean(res));
     }));
   })());
 });
@@ -91,15 +102,15 @@ sw.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       const cached = await caches.match(SHELL, { cacheName: CACHE });
-      if (cached) return cached;
-      try { return await fetch(req); } catch { return (await caches.match(SHELL)) ?? Response.error(); }
+      if (cached) return clean(cached);
+      try { return await clean(await fetch(req)); } catch { const c = await caches.match(SHELL); return c ? clean(c) : Response.error(); }
     })());
     return;
   }
 
-  const clean = url.origin + url.pathname;
-  if (precached.has(clean)) {
-    event.respondWith((async () => (await caches.match(clean, { cacheName: CACHE })) ?? fetch(req))());
+  const cleanUrl = url.origin + url.pathname;
+  if (precached.has(cleanUrl)) {
+    event.respondWith((async () => { const hit = await caches.match(cleanUrl, { cacheName: CACHE }); return hit ? clean(hit) : fetch(req); })());
   }
   // Todo lo demás (modelos, wasm, imágenes externas…) pasa directo a la red / a su propia caché.
 });
