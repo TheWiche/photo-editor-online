@@ -152,9 +152,11 @@ export function CanvasView() {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg').trim();
     if (bg) r.background = bg;
     r.overlay = drawOverlay;
-    r.imageOverride = (ctx, t, comp) => {
+    r.imageOverride = (ctx, t) => {
       const def = getTool(selectEffectiveTool(st()));
-      return def?.drawImage ? def.drawImage(ctx, overlayView(t), comp) : false;
+      if (!def?.drawImage) return false;
+      const full = r.composite(); // resolución completa (la de pantalla puede estar reducida)
+      return full ? def.drawImage(ctx, overlayView(t), full) : false;
     };
     _bindViewport(() => r.request(), () => r.composite());
     const sync = () => {

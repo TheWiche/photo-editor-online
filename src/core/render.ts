@@ -328,7 +328,7 @@ export function previewSize(w: number, h: number, maxPixels = PREVIEW_PIXELS): {
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)), k };
 }
 
-interface Prepared { src: CanvasImageSource; w: number; h: number }
+interface Prepared { src: CanvasImageSource; w: number; h: number; paint?: { canvas: AnyCanvas; alpha: number } }
 interface Entry { key: string; canvas: AnyCanvas; preview?: boolean }
 interface AdjEntry { key: string; adj: AnyCanvas; region: AnyCanvas | null; preview: boolean }
 
@@ -413,6 +413,11 @@ export class Compositor {
     }
     const maskSrc: CanvasImageSource | undefined = lv?.kind === 'mask' ? lv.canvas : mask;
     if (!maskSrc && !(lv?.kind === 'paint')) { this.masked.delete(layer.id); return { src, w, h }; }
+    // Trazo en vivo sin máscara en capa normal y opaca: se dibuja encima al componer,
+    // sin copiar la capa entera en cada evento (clave en imágenes de 12 MP).
+    if (!maskSrc && lv?.kind === 'paint' && layer.blend === 'source-over' && layer.opacity >= 1) {
+      return { src, w, h, paint: { canvas: lv.canvas, alpha: lv.opacity } };
+    }
     const k = `${key}|m${lv ? `live${lv.version}` : oid(mask)}`;
     let e = this.masked.get(layer.id);
     if (!e || e.key !== k || lv) {
@@ -449,7 +454,8 @@ export class Compositor {
     if (live && live.layerId === layer.id) sig += `self${live.version}`;
     const big = cw * ch > PREVIEW_PIXELS;
     const wantFull = !preview || !big || (this.refineDue && !liveBelow);
-    let e = this.adjLayers.get(layer.id);
+    const ck = `${layer.id}@${cw}x${ch}`;
+    let e = this.adjLayers.get(ck);
     if (!e || e.key !== sig || (e.preview && wantFull)) {
       const usePreview = !wantFull;
       const p = usePreview ? previewSize(cw, ch) : { w: cw, h: ch, k: 1 };
@@ -477,7 +483,7 @@ export class Compositor {
       }
       e = { key: sig, adj, region, preview: usePreview };
       if (usePreview) this.scheduleRefine();
-      this.adjLayers.set(layer.id, e);
+      this.adjLayers.set(ck, e);
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -523,6 +529,7 @@ export class Compositor {
       ctx.rotate((layer.rotation * Math.PI) / 180);
       ctx.scale(layer.scaleX, layer.scaleY);
       ctx.drawImage(p.src, -p.w / 2, -p.h / 2, p.w, p.h);
+      if (p.paint) { ctx.globalAlpha = p.paint.alpha; ctx.drawImage(p.paint.canvas, -p.w / 2, -p.h / 2, p.w, p.h); }
       ctx.restore();
     });
     ctx.restore();
@@ -531,7 +538,7 @@ export class Compositor {
 
   /** Libera cachés de capas que ya no existen. */
   prune(ids: Set<string>) {
-    for (const m of [this.text, this.adjusted, this.masked, this.small, this.adjLayers]) for (const k of m.keys()) if (!ids.has(k)) m.delete(k);
+    for (const m of [this.text, this.adjusted, this.masked, this.small, this.adjLayers]) for (const k of m.keys()) if (!ids.has(k.split('@')[0])) m.delete(k);
   }
 }
 
@@ -563,18 +570,24 @@ export const toDoc = (t: ViewTransform, p: Point): Point => ({ x: (p.x - t.ox) /
 export interface Scene { doc: DocumentState | null; masks: Masks; compare: boolean; view: { zoom: number; panX: number; panY: number } }
 
 /**
- * Renderizador del lienzo visible. Compone el documento a resolución completa sólo
- * cuando cambia (capas/máscaras/comparar) y redibuja el visor en requestAnimationFrame
- * para zoom, desplazamiento y superposiciones. Con zoom lejano usa una versión reducida
- * (mip) de la composición para que el redibujado sea barato en imágenes grandes.
+ * Renderizador del lienzo visible. Compone el documento sólo cuando cambia
+ * (capas/máscaras/comparar/edición en vivo) y redibuja el visor en requestAnimationFrame
+ * para zoom, desplazamiento y superposiciones. En imágenes grandes compone a la escala
+ * de pantalla (potencia de 2 ≥ zoom·dpr), de modo que pintar o arrastrar un ajuste sobre
+ * 12 MP no recompone millones de píxeles invisibles; `composite()` da, bajo demanda,
+ * la versión a resolución completa para muestreo.
  */
 export class ViewportRenderer {
   overlay: ((ctx: CanvasRenderingContext2D, t: ViewTransform) => void) | null = null;
   /** Sustituye el dibujo de la composición (p. ej. vista previa de enderezar/perspectiva). */
   imageOverride: ((ctx: CanvasRenderingContext2D, t: ViewTransform, comp: AnyCanvas) => boolean) | null = null;
   background = '#101116';
+  /** Composición para pantalla, a escala `compScale` (≤1) del documento. */
   private comp: AnyCanvas | null = null;
-  private mip: { level: number; canvas: AnyCanvas } | null = null;
+  private compScale = 1;
+  /** Composición a resolución completa (perezosa) para muestreo y vistas previas. */
+  private full: AnyCanvas | null = null;
+  private fullDirty = true;
   private dirty = true;
   private raf = 0;
   private scene: Scene | null = null;
@@ -586,8 +599,8 @@ export class ViewportRenderer {
   lastComposeMs = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.offLive = onLiveEdit(() => { this.dirty = true; this.request(); });
-    compositor.onRefine = () => { this.dirty = true; this.request(); };
+    this.offLive = onLiveEdit(() => this.invalidate());
+    compositor.onRefine = () => this.invalidate();
   }
 
   setSize(w: number, h: number) {
@@ -600,7 +613,7 @@ export class ViewportRenderer {
 
   setScene(s: Scene) {
     const prev = this.scene;
-    if (!prev || prev.doc !== s.doc || prev.masks !== s.masks || prev.compare !== s.compare) this.dirty = true;
+    if (!prev || prev.doc !== s.doc || prev.masks !== s.masks || prev.compare !== s.compare) { this.dirty = true; this.fullDirty = true; }
     this.scene = s;
     this.request();
   }
@@ -610,14 +623,23 @@ export class ViewportRenderer {
     return d && this.scene ? viewTransform(this.scene.view, this.cssW, this.cssH, d.width, d.height) : null;
   }
 
-  /** Composición actual (resolución del documento), útil para el cuentagotas. */
+  /** Composición actual a resolución del documento (cuentagotas, varita, vistas previas). */
   composite(): AnyCanvas | null {
-    if (this.dirty) this.recompose();
-    return this.comp;
+    const doc = this.scene?.doc;
+    if (!doc) return null;
+    if (this.compScale === 1) {
+      if (this.dirty || !this.comp) this.recompose(1);
+      if (this.compScale === 1) return this.comp;
+    }
+    if (!this.fullDirty && this.full && this.full.width === doc.width && this.full.height === doc.height) return this.full;
+    if (!this.full || this.full.width !== doc.width || this.full.height !== doc.height) this.full = createCanvas(doc.width, doc.height);
+    compositor.compose(ctx2d(this.full), doc, this.scene!.masks, { compare: this.scene!.compare });
+    this.fullDirty = false;
+    return this.full;
   }
 
   /** Marca la composición como obsoleta (p. ej. tras cambiar algo fuera del store). */
-  invalidate() { this.dirty = true; this.request(); }
+  invalidate() { this.dirty = true; this.fullDirty = true; this.request(); }
 
   request() {
     if (this.raf) return;
@@ -628,32 +650,29 @@ export class ViewportRenderer {
     cancelAnimationFrame(this.raf);
     this.offLive();
     if (compositor.onRefine) compositor.onRefine = null;
+    this.full = null;
   }
 
-  private recompose() {
+  /** Escala de composición adecuada al zoom: potencia de 2 ≥ píxeles de pantalla (máx. 1). */
+  private scaleFor(zoomPx: number): number {
+    const doc = this.scene?.doc;
+    if (!doc || doc.width * doc.height < 1_500_000) return 1;
+    const s = Math.pow(2, Math.ceil(Math.log2(Math.max(1e-6, zoomPx))));
+    return Math.max(1 / 16, Math.min(1, s));
+  }
+
+  private recompose(scale: number) {
     const doc = this.scene?.doc;
     this.dirty = false;
-    this.mip = null;
     if (!doc) { this.comp = null; return; }
     const t0 = performance.now();
-    if (!this.comp || this.comp.width !== doc.width || this.comp.height !== doc.height) this.comp = createCanvas(doc.width, doc.height);
-    compositor.compose(ctx2d(this.comp, { willReadFrequently: false }), doc, this.scene!.masks, { compare: this.scene!.compare, preview: true });
+    const w = Math.max(1, Math.round(doc.width * scale)), h = Math.max(1, Math.round(doc.height * scale));
+    if (!this.comp || this.comp.width !== w || this.comp.height !== h) this.comp = createCanvas(w, h);
+    this.compScale = scale;
+    compositor.compose(ctx2d(this.comp, { willReadFrequently: false }), doc, this.scene!.masks, { scale, compare: this.scene!.compare, preview: true });
     compositor.prune(new Set(doc.layers.map((l) => l.id)));
+    if (scale === 1) this.fullDirty = true;
     this.lastComposeMs = performance.now() - t0;
-  }
-
-  private source(scale: number): AnyCanvas {
-    const comp = this.comp!;
-    const level = Math.floor(Math.log2(1 / Math.max(1e-6, scale)));
-    if (level < 1 || comp.width * comp.height < 1_500_000) return comp;
-    if (this.mip?.level === level) return this.mip.canvas;
-    const f = Math.pow(2, -level);
-    const c = createCanvas(comp.width * f, comp.height * f);
-    const x = ctx2d(c);
-    x.imageSmoothingQuality = 'high';
-    x.drawImage(comp, 0, 0, c.width, c.height);
-    this.mip = { level, canvas: c };
-    return c;
   }
 
   private checker(ctx: CanvasRenderingContext2D): CanvasPattern | null {
@@ -678,7 +697,8 @@ export class ViewportRenderer {
     const doc = this.scene?.doc;
     const t = this.transform();
     if (doc && t) {
-      if (this.dirty) this.recompose();
+      const scale = this.scaleFor(t.zoom * dpr);
+      if (this.dirty || scale !== this.compScale || !this.comp) this.recompose(scale);
       const w = doc.width * t.zoom, h = doc.height * t.zoom;
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.55)';
@@ -690,7 +710,7 @@ export class ViewportRenderer {
       if (this.comp) {
         ctx.imageSmoothingEnabled = t.zoom < 2;
         ctx.imageSmoothingQuality = 'high';
-        if (!this.imageOverride?.(ctx, t, this.comp)) ctx.drawImage(this.source(t.zoom * dpr), t.ox, t.oy, w, h);
+        if (!this.imageOverride?.(ctx, t, this.comp)) ctx.drawImage(this.comp, t.ox, t.oy, w, h);
       }
       this.overlay?.(ctx, t);
     }
