@@ -24,19 +24,19 @@ npm run preview  # sirve el build de dist/ para probarlo
 
 En desarrollo, el servidor de Vite envía las cabeceras COOP/COEP necesarias para usar `SharedArrayBuffer` y WebAssembly multihilo.
 
-## Despliegue en Cloudflare Pages
+## Despliegue en Cloudflare (Workers con assets estáticos)
 
-Conecta el repositorio en Cloudflare Pages con esta configuración:
+El proyecto se publica con `wrangler.jsonc` (ya incluido en el repo):
 
-| Campo                   | Valor           |
-|-------------------------|-----------------|
-| Comando de compilación  | `npm run build` |
-| Directorio de salida    | `dist`          |
+| Campo                   | Valor                |
+|-------------------------|----------------------|
+| Comando de compilación  | `npm run build`      |
+| Comando de despliegue   | `npx wrangler deploy`|
+| Directorio publicado    | `dist` (en `wrangler.jsonc`) |
 
-Los archivos de `public/` se copian tal cual a `dist/` y configuran el resto del comportamiento de producción:
-
+- `wrangler.jsonc` usa `assets.not_found_handling: "single-page-application"` para que las rutas de la SPA funcionen al recargar. **No añadas `public/_redirects` con `/* /index.html 200`**: en este modo Cloudflare lo rechaza por bucle infinito.
 - `public/_headers`: cabeceras `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless` (necesarias para la inferencia multihilo), caché larga e inmutable para `/assets/*` y `no-cache` para `/index.html` y `/sw.js`.
-- `public/_redirects`: `/* /index.html 200`, para que las rutas de la SPA funcionen al recargar.
+- Con Cloudflare Pages clásico también sirve (`npm run build`, salida `dist`), pero entonces la SPA sí necesita un `_redirects`.
 
 ## Caché de modelos sin conexión
 
