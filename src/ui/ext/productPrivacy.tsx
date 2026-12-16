@@ -67,7 +67,7 @@ export function PrivacyPanel() {
           <span>{t('privacy.strip')}</span>
         </label>
         <p className="panel-hint">{strip ? t('privacy.stripOn') : t('privacy.stripOff')}</p>
-        <button type="button" className="btn btn-sm" onClick={productUI.openExport}><Icon name="download" size={14} /> {t('privacy.openExport')}</button>
+        <button type="button" className="btn btn-sm" onClick={() => productUI.openExport()}><Icon name="download" size={14} /> {t('privacy.openExport')}</button>
       </section>
     </div>
   );

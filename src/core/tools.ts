@@ -1,5 +1,6 @@
 import type { Adjustments } from './contracts';
 import type { BasicAdjustmentKey, ToolId } from './defaults';
+import { getTool, registerTool, toolHelp } from './toolRegistry';
 
 export interface ToolInfo {
   id: ToolId;
@@ -33,7 +34,7 @@ export const TOOLS: ToolInfo[] = [
     short: 'Gira 90°, endereza o voltea.',
     what: 'Gira todo el documento 90° o voltéalo como un espejo. Arrastrando sobre el lienzo inclinas sólo la capa activa.',
     steps: ['Usa los botones de la barra de opciones para girar o voltear.', 'Arrastra sobre el lienzo para rotar la capa libremente.', 'Mantén Mayús para saltos de 15°.'],
-    tip: 'Para enderezar un horizonte, rota la capa y luego recorta los bordes.',
+    tip: 'Para enderezar un horizonte usa «Enderezar» (Mayús+C): calcula el ángulo y recorta los bordes por ti.',
   },
   {
     id: 'text', label: 'Texto', shortcut: 'T',
@@ -72,7 +73,27 @@ export const TOOLS: ToolInfo[] = [
   },
 ];
 
-export const toolInfo = (id: ToolId) => TOOLS.find((t) => t.id === id)!;
+const BUILTIN_META: Record<string, { icon: string; group: string; order: number }> = {
+  move: { icon: 'move', group: 'move', order: 10 },
+  crop: { icon: 'crop', group: 'crop', order: 40 },
+  rotate: { icon: 'rotate', group: 'crop', order: 43 },
+  text: { icon: 'text', group: 'text', order: 50 },
+  brush: { icon: 'brush', group: 'paint', order: 60 },
+  eraser: { icon: 'eraser', group: 'paint', order: 61 },
+  eyedropper: { icon: 'eyedropper', group: 'eyedropper', order: 90 },
+  hand: { icon: 'hand', group: 'hand', order: 95 },
+};
+for (const t of TOOLS) {
+  const m = BUILTIN_META[t.id];
+  registerTool({ id: t.id, label: t.label, shortcut: t.shortcut, hint: t.short, help: { what: t.what, steps: t.steps, tip: t.tip }, builtin: true, ...m });
+}
+
+/** Información didáctica de cualquier herramienta (integrada o registrada). */
+export function toolInfo(id: ToolId): ToolInfo {
+  const def = getTool(id);
+  const h = toolHelp(def);
+  return { id, label: def?.label ?? id, shortcut: def?.shortcut ?? '', short: def?.hint ?? '', what: h.what, steps: h.steps, tip: h.tip ?? '' };
+}
 
 export interface AdjustmentInfo {
   key: Exclude<BasicAdjustmentKey, 'grayscale'>;

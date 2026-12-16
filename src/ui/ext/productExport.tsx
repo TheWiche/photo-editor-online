@@ -36,6 +36,8 @@ export function AdvancedExportDialog() {
 
   useEffect(() => { if (open) setName(fileName); }, [open, fileName]);
   useEffect(() => { if (open) void avifSupported().then(setAvif); }, [open]);
+  const preset = useProduct((s) => s.exportPreset);
+  useEffect(() => { if (open && preset && preset in FORMATS) { setFormat(preset as AdvFormat); useProduct.getState().set({ exportPreset: null }); } }, [open, preset]);
 
   if (!doc) return null;
   const info = FORMATS[format];

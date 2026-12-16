@@ -14,8 +14,13 @@ import {
 } from './defaults';
 import { decodeImage, solidBitmap, stripExtension } from './image';
 import { layerCenter, layerSize, textBox, type Masks } from './render';
+import { getSelection, restoreSelection, setSelectionHistoryHook } from './selection';
 
-export interface HistoryEntry { doc: DocumentState | null; masks: Masks; label: string }
+export interface HistoryEntry {
+  doc: DocumentState | null; masks: Masks; label: string;
+  /** Selección activa en ese momento (src/core/selection.ts). */
+  selection?: ImageBitmap | null;
+}
 
 export const HISTORY_LIMIT = 50;
 export const MIN_ZOOM = 0.02;
@@ -77,6 +82,12 @@ export interface EditorState {
   flipDocument(axis: 'h' | 'v'): void;
   undo(): void;
   redo(): void;
+  /** Guarda el estado actual en el historial (antes de un cambio hecho fuera del store). */
+  recordHistory(label: string, coalesce?: string): void;
+  /** Sustituye documento y/o máscaras en un único paso de historial. */
+  applyState(label: string, next: { doc?: DocumentState; masks?: Masks }, opts?: UpdateOpts): void;
+  /** Crea una capa de ajuste sobre la activa (opcionalmente limitada a una región alfa del tamaño del documento). */
+  addAdjustmentLayer(adj: Partial<Adjustments>, region?: ImageBitmap | null, name?: string): string;
 
   // Herramientas y vista
   setTool(tool: ToolId): void;
@@ -113,7 +124,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     const now = Date.now();
     if (key && s.lastKey === key && now - s.lastTime < 1500) { set({ lastTime: now }); return; }
     set({
-      past: [...s.past, { doc: s.doc, masks: s.masks, label }].slice(-HISTORY_LIMIT),
+      past: [...s.past, { doc: s.doc, masks: s.masks, label, selection: getSelection() }].slice(-HISTORY_LIMIT),
       future: [], lastKey: key ?? null, lastTime: now, dirty: true,
     });
   };
@@ -174,6 +185,7 @@ export const useEditor = create<EditorState>()((set, get) => {
         const layer = createLayer({ name: 'Fondo', bitmap });
         const doc: DocumentState = { width: bitmap.width, height: bitmap.height, layers: [layer], activeLayerId: layer.id };
         const tool = get().tool;
+        restoreSelection(null);
         set({
           doc, masks: {}, past: [], future: [], lastKey: null, fileName: stripExtension(raw), dirty: false,
           cropRect: cropRectFor(tool, doc, get().cropRatio),
@@ -189,11 +201,13 @@ export const useEditor = create<EditorState>()((set, get) => {
       const bitmap = await solidBitmap(w, h, background);
       const layer = createLayer({ name: 'Fondo', bitmap });
       const doc: DocumentState = { width: w, height: h, layers: [layer], activeLayerId: layer.id };
+      restoreSelection(null);
       set({ doc, masks: {}, past: [], future: [], lastKey: null, fileName: name, dirty: false, cropRect: cropRectFor(get().tool, doc, get().cropRatio) });
       get().fitToScreen(true);
     },
 
     closeDocument() {
+      restoreSelection(null);
       set({ doc: null, masks: {}, past: [], future: [], cropRect: null, dirty: false, fileName: 'sin-titulo' });
     },
 
@@ -207,6 +221,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       const d = get().doc;
       if (!d) {
         const layer = createLayer({ name, bitmap });
+        restoreSelection(null);
         set({ doc: { width: bitmap.width, height: bitmap.height, layers: [layer], activeLayerId: layer.id }, masks: {}, past: [], future: [], fileName: name });
         get().fitToScreen(true);
         return layer.id;
@@ -329,6 +344,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       const x = Math.round(clamp(rect.x, 0, d.width - 1)), y = Math.round(clamp(rect.y, 0, d.height - 1));
       const w = Math.round(clamp(rect.w, 1, d.width - x)), h = Math.round(clamp(rect.h, 1, d.height - y));
       mutate('Recortar', (doc) => ({ ...doc, width: w, height: h, layers: doc.layers.map((l) => ({ ...l, x: l.x - x, y: l.y - y })) }));
+      restoreSelection(null);
       const nd = get().doc!;
       set({ cropRect: cropRectFor(get().tool, nd, get().cropRatio) });
       get().fitToScreen();
@@ -349,6 +365,7 @@ export const useEditor = create<EditorState>()((set, get) => {
           return { ...l, x: n.x - w / 2, y: n.y - h / 2, rotation: normDeg(l.rotation + dir) };
         }),
       }));
+      restoreSelection(null);
       set({ cropRect: cropRectFor(get().tool, get().doc, get().cropRatio) });
       get().fitToScreen();
     },
@@ -364,6 +381,7 @@ export const useEditor = create<EditorState>()((set, get) => {
             : { ...l, y: d.height - c.y - h / 2, scaleY: -l.scaleY, rotation: normDeg(-l.rotation) };
         }),
       }));
+      restoreSelection(null);
     },
 
     undo() {
@@ -372,9 +390,10 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (!prev) return;
       set({
         past: s.past.slice(0, -1),
-        future: [...s.future, { doc: s.doc, masks: s.masks, label: prev.label }],
+        future: [...s.future, { doc: s.doc, masks: s.masks, label: prev.label, selection: getSelection() }],
         doc: prev.doc, masks: prev.masks, lastKey: null, dirty: true,
       });
+      if ('selection' in prev) restoreSelection(prev.selection ?? null);
       set({ cropRect: cropRectFor(get().tool, get().doc, get().cropRatio) });
     },
 
@@ -384,10 +403,27 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (!next) return;
       set({
         future: s.future.slice(0, -1),
-        past: [...s.past, { doc: s.doc, masks: s.masks, label: next.label }],
+        past: [...s.past, { doc: s.doc, masks: s.masks, label: next.label, selection: getSelection() }],
         doc: next.doc, masks: next.masks, lastKey: null, dirty: true,
       });
+      if ('selection' in next) restoreSelection(next.selection ?? null);
       set({ cropRect: cropRectFor(get().tool, get().doc, get().cropRatio) });
+    },
+
+    recordHistory(label, coalesce) { record(label, coalesce); },
+
+    applyState(label, next, opts = {}) {
+      if (!get().doc) return;
+      if (!opts.skipHistory) record(opts.label ?? label, opts.coalesce);
+      set({ ...(next.doc ? { doc: next.doc } : {}), ...(next.masks ? { masks: next.masks } : {}) });
+    },
+
+    addAdjustmentLayer(adj, region, name = 'Capa de ajuste') {
+      const d = get().doc;
+      if (!d) return '';
+      const layer = createLayer({ kind: 'adjustment', name, bitmap: region ?? undefined, adjustments: { ...defaultAdjustments(), ...adj } });
+      insertLayer(layer, region ? 'Ajuste en la selección' : 'Añadir capa de ajuste');
+      return layer.id;
     },
 
     setTool(tool) {
@@ -430,6 +466,10 @@ export const useEditor = create<EditorState>()((set, get) => {
     setBusy(msg) { set({ busy: msg }); },
   };
 });
+
+// La selección forma parte del historial: cada cambio guarda un paso deshacible.
+setSelectionHistoryHook((label) => { if (useEditor.getState().doc) useEditor.getState().recordHistory(label); });
+if (import.meta.env?.DEV) (globalThis as unknown as { __editor: typeof useEditor }).__editor = useEditor;
 
 /* Selectores útiles */
 export const selectActiveLayer = (s: EditorState): Layer | null =>

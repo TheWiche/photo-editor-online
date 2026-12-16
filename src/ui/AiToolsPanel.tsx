@@ -12,13 +12,14 @@ import type { NsfwResult, OcrResult } from '../ai/types';
 import { getModuleSpec } from '../ai/registry';
 import { getStates, subscribe } from '../ai/status';
 import { openPortrait } from '../ai/uiBus';
+import { activeImageLayer, addResultLayer, layerExists } from '../ai/tools/editorBridge';
 import { Icon } from './icons';
 import { useUI } from './uiStore';
 import './ext/ai.css';
 
 // ------------------------------------------------------------------ tipos y estado (persisten al cambiar de pestaña)
 
-type ActionId = 'remove-bg' | 'upscale' | 'depth' | 'portrait' | 'parallax' | 'ocr' | 'caption' | 'nsfw';
+export type ActionId = 'remove-bg' | 'upscale' | 'depth' | 'portrait' | 'parallax' | 'ocr' | 'caption' | 'nsfw';
 type Phase = 'idle' | 'downloading' | 'running' | 'done' | 'error' | 'cancelled';
 
 type JobResult =
@@ -69,24 +70,11 @@ interface ActionDef {
   run?: (c: RunCtx) => Promise<JobResult>;
 }
 
-/** Añade una capa resultado con la misma posición/escala/rotación que la capa origen. */
-function addResultLayer(src: Layer, bitmap: ImageBitmap, name: string, label: string): void {
-  const ow = src.bitmap?.width ?? bitmap.width, oh = src.bitmap?.height ?? bitmap.height;
-  const sx = src.scaleX * (ow / bitmap.width), sy = src.scaleY * (oh / bitmap.height);
-  const cx = src.x + ow / 2, cy = src.y + oh / 2;
-  useEditor.getState().addLayer(
-    { name, kind: 'image', bitmap, x: cx - bitmap.width / 2, y: cy - bitmap.height / 2, scaleX: sx, scaleY: sy, rotation: src.rotation },
-    { label },
-  );
-}
-
 function docResult(label: string, summary: string): JobResult {
   return { kind: 'doc', label, summary, pastLen: useEditor.getState().past.length };
 }
 
-function stillThere(id: string): boolean {
-  return !!useEditor.getState().doc?.layers.some((l) => l.id === id);
-}
+const stillThere = layerExists;
 
 const ACTIONS: ActionDef[] = [
   {
@@ -133,13 +121,13 @@ const ACTIONS: ActionDef[] = [
   },
 ];
 
-function activeImageLayer(): (Layer & { bitmap: ImageBitmap }) | null {
-  const s = useEditor.getState();
-  const l = s.doc?.layers.find((x) => x.id === s.doc?.activeLayerId);
-  return l?.bitmap ? (l as Layer & { bitmap: ImageBitmap }) : null;
-}
-
 const isCancel = (e: unknown) => (e as Error)?.name === 'AbortError';
+
+/** Ejecuta una acción del panel por id (para menús/atajos). */
+export function runAiAction(id: ActionId): void {
+  const a = ACTIONS.find((x) => x.id === id);
+  if (a) void runAction(a);
+}
 
 async function runAction(a: ActionDef): Promise<void> {
   const P = usePanel.getState();
