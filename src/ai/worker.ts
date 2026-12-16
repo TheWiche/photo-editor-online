@@ -661,7 +661,7 @@ function friendlyError(id: ModuleId, err: unknown): string {
     return `«${name}»: el dispositivo se quedó sin memoria. Prueba con una imagen más pequeña o cierra otras pestañas.`;
   }
   if (/Failed to fetch|NetworkError|network/i.test(msg)) {
-    return `«${name}»: no se pudo descargar. Comprueba tu conexión e inténtalo de nuevo.`;
+    return `«${name}»: no se pudo descargar (${msg.slice(0, 160)}). Comprueba tu conexión e inténtalo de nuevo.`;
   }
   return `«${name}»: ${msg}`;
 }
@@ -679,6 +679,7 @@ function enqueue(reqId: number, id: ModuleId, task: (signal: AbortSignal, onProg
       post({ type: 'done', reqId, value }, transferablesOf(value));
     } catch (err) {
       const aborted = ctl.signal.aborted || (err as Error)?.name === 'AbortError';
+      if (!aborted) console.error(`[IA] fallo en «${id}»:`, err);
       post({ type: 'error', reqId, aborted, message: aborted ? 'Operación cancelada' : friendlyError(id, err) });
     } finally {
       currentSignal = null;
