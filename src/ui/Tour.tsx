@@ -7,7 +7,7 @@ interface Step { target: string | null; title: string; body: string }
 export const TOUR_STEPS: Step[] = [
   { target: null, title: 'Te damos la bienvenida a Estudio Foto', body: 'Un editor de fotos completo que funciona en tu navegador. Tus imágenes no salen de tu dispositivo. Este tour dura menos de un minuto.' },
   { target: 'file', title: '1. Abre una imagen', body: 'Desde «Archivo» puedes abrir fotos, crear un lienzo o probar con una imagen de ejemplo. También puedes arrastrarlas aquí o pegarlas con Ctrl+V.' },
-  { target: 'toolbar', title: '2. Herramientas', body: 'Mover, recortar, rotar, texto, pincel, borrador, cuentagotas y mano. Cada una tiene su tecla (V, C, R, T, B, E, I, H). Pasa el ratón por encima para ver qué hace.' },
+  { target: 'toolbar', title: '2. Herramientas', body: 'Mover, selección (rectángulo, lazo, varita, selección rápida), recorte y geometría, texto, pincel, retoque (tampón, corrector, desenfoque, licuar), cuentagotas y mano. Los botones con una esquina marcada agrupan varias herramientas: mantén pulsado o haz clic derecho. Pasa el ratón por encima para ver qué hace cada una.' },
   { target: 'canvas', title: '3. El lienzo', body: 'Usa la rueda o pellizca para hacer zoom y mantén Espacio para desplazarte. El recuadro «¿Qué hace?» explica la herramienta activa paso a paso.' },
   { target: 'panel', title: '4. Capas, Ajustes y Filtros', body: 'Todo es no destructivo: los ajustes y filtros se pueden cambiar o quitar en cualquier momento, y las capas se apilan como hojas transparentes.' },
   { target: 'ai', title: '5. Herramientas IA', body: 'Descarga modelos que funcionan sin conexión para quitar fondos, ampliar resolución o leer texto. Sólo se descargan si tú lo pides.' },

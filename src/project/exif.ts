@@ -288,10 +288,15 @@ const KEEP_IFD0 = [0x010f, 0x0110];
 const KEEP_EXIF = [0x9003, 0x829a, 0x829d, 0x8827, 0x920a, 0xa434];
 
 function encodeValue(d: Decoded): Uint8Array {
+  if (d.type === 2) {
+    const s = String(d.vals[0] ?? '');
+    const a = new Uint8Array(s.length + 1); // + NUL final
+    for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 0xff;
+    return a;
+  }
   const sz = TYPE_SIZE[d.type] ?? 1;
-  const out = new Uint8Array(Math.max(1, d.vals.length) * sz + (d.type === 2 ? 1 : 0));
+  const out = new Uint8Array(Math.max(1, d.vals.length) * sz);
   const dv = new DataView(out.buffer);
-  if (d.type === 2) { const s = String(d.vals[0] ?? ''); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff; return out; }
   d.vals.forEach((v, i) => {
     const n = Number(v);
     if (d.type === 3) dv.setUint16(i * 2, n, true);

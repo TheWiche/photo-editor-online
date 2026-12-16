@@ -49,15 +49,30 @@ const P: Record<string, string> = {
   alignRight: 'M3 6h18M9 12h12M5 18h16',
   grip: 'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
   drop: 'M12 2.7l5.7 5.7a8 8 0 1 1-11.3 0z',
+  selRect: 'M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4',
+  selEllipse: 'M12 4c-1.5 0-3 .3-4.2.9M16.2 4.9A8 8 0 0 1 20 10M20 14a8 8 0 0 1-3.8 5.1M12 20c-1.5 0-3-.3-4.2-.9M3.8 14A8 8 0 0 1 4 10M7.8 4.9',
+  lasso: 'M7 22a5 5 0 0 1-2-4M3.3 14.6C2.5 13.5 2 12.3 2 11c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8c-1.1 0-2.2-.1-3.2-.4M5 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  polyLasso: 'M3 15L6 4l9 2 6 7-7 6-5-1M7 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M9 20l-2 2',
+  quickSelect: 'M14 4a4 4 0 0 1 4 4M18 3l2-1M21 6l1-2M9.5 9.5L3 20l3 1 7-8M12 8a4 4 0 0 1 4 4c0 1-.4 2-1 2.6',
+  stamp: 'M9 3h6v4l-1 2v3h5a2 2 0 0 1 2 2v2H3v-2a2 2 0 0 1 2-2h5V9L9 7zM4 20h16',
+  heal: 'M10.5 3.5l10 10a3.5 3.5 0 0 1 0 5l-2 2a3.5 3.5 0 0 1-5 0l-10-10a3.5 3.5 0 0 1 0-5l2-2a3.5 3.5 0 0 1 5 0zM12 12h.01M10 10h.01M14 14h.01M10 14h.01M14 10h.01',
+  blurZone: 'M12 2.7l5.7 5.7a8 8 0 1 1-11.3 0zM8 14h.01M12 12h.01M16 14h.01M12 17h.01M10 9h.01',
+  liquify: 'M3 8c3-3 6 3 9 0s6-3 9 0M3 14c3-3 6 3 9 0s6-3 9 0M3 20c3-3 6 3 9 0s6-3 9 0',
+  straighten: 'M2 16l20-8M2 12h20M5 9v6M19 9v6',
+  perspective: 'M5 4l14 2v12l-14 2zM5 12h14M12 5v14',
+  curves: 'M3 21L21 3M3 21c4-1 6-5 9-9s5-8 9-9M3 3v18h18',
 };
 
 export type IconName = keyof typeof P;
 
-export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
+export const isIconName = (n: string): n is IconName => Object.prototype.hasOwnProperty.call(P, n);
+
+/** Icono por nombre o por datos de trazado SVG (`path`, caja 24×24). */
+export function Icon({ name, path, size = 18, ...rest }: { name?: IconName; path?: string; size?: number } & SVGProps<SVGSVGElement>) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
-      <path d={P[name]} />
+      <path d={path ?? (name ? P[name] : '')} />
     </svg>
   );
 }

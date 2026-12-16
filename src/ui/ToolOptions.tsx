@@ -4,6 +4,7 @@ import { FONT_FAMILIES, type CropRatio } from '../core/defaults';
 import { layerSize } from '../core/render';
 import { selectActiveLayer, selectEffectiveTool, useEditor } from '../core/store';
 import { toolInfo } from '../core/tools';
+import { getTool, useToolList } from '../core/toolRegistry';
 import { NumberField, Segmented } from './controls';
 import { Icon } from './icons';
 import { IconButton } from './Tooltip';
@@ -25,7 +26,7 @@ function Range({ label, value, min, max, step = 1, onChange, unit = '' }: {
       <span>{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))}
         aria-valuetext={`${Math.round(value)}${unit}`} />
-      <output>{Math.round(value)}{unit}</output>
+      <output>{step < 1 ? value.toFixed(1) : Math.round(value)}{unit}</output>
     </label>
   );
 }
@@ -86,10 +87,13 @@ export function ToolOptions() {
   const hasMask = useEditor((s) => !!(active && s.masks[active.id]));
   const ed = useEditor.getState();
   const { whatOpen, setWhatOpen } = useUI();
+  useToolList();
   const info = toolInfo(tool);
+  const def = getTool(tool);
 
   let body: ReactNode = null;
   if (!hasDoc) body = <span className="muted">Abre una imagen para empezar.</span>;
+  else if (def && !def.builtin) body = def.Options ? <def.Options /> : <span className="muted">{def.hint}</span>;
   else switch (tool) {
     case 'move':
       body = active ? (
@@ -130,8 +134,10 @@ export function ToolOptions() {
             <>
               <span className="opt-sep" />
               <span className="opt-label">Capa</span>
-              <Range label="Ángulo" min={-180} max={180} value={active.rotation} unit="°"
+              <Range label="Ángulo" min={-180} max={180} step={0.1} value={active.rotation} unit="°"
                 onChange={(rotation) => ed.updateLayer(active.id, { rotation }, { coalesce: `rot:${active.id}`, label: 'Rotar capa' })} />
+              <NumberField label="" value={active.rotation} step={0.1} min={-180} max={180} suffix="°"
+                onChange={(rotation) => ed.updateLayer(active.id, { rotation: Math.max(-180, Math.min(180, rotation)) }, { coalesce: `rot:${active.id}`, label: 'Rotar capa' })} />
               <button type="button" className="chip" onClick={() => ed.updateLayer(active.id, { rotation: 0 }, { label: 'Enderezar capa' })}>0°</button>
               <IconButton label="Voltear capa horizontal" onClick={() => ed.updateLayer(active.id, { scaleX: -active.scaleX }, { label: 'Voltear capa' })}><Icon name="flipH" /></IconButton>
             </>

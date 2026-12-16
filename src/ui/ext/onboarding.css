@@ -1,0 +1,67 @@
+/* Preámbulo de primera vez (ob-) */
+.ob { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(5, 6, 9, .72); backdrop-filter: blur(3px); }
+.ob-card { position: relative; width: min(720px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow); outline: none; animation: ob-in .25s ease-out; }
+@keyframes ob-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.ob-close { position: absolute; right: 10px; top: 10px; z-index: 1; }
+.ob-body { padding: 26px 28px 8px; overflow-y: auto; animation: ob-fade .25s ease-out; }
+@keyframes ob-fade { from { opacity: 0; transform: translateX(10px); } }
+.ob-step { display: flex; flex-direction: column; gap: 12px; }
+.ob-step h2 { margin: 0; font-size: 21px; line-height: 1.25; padding-right: 30px; }
+.ob-lead { margin: 0; color: var(--text-2); line-height: 1.55; font-size: 14.5px; }
+.ob-small { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.ob-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.ob-points li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; font-size: 14px; color: var(--text-2); }
+.ob-points li svg { flex: none; margin-top: 2px; color: var(--success); }
+.ob-points strong { color: var(--text); }
+.ob-hero { display: grid; place-items: center; }
+.ob-hero-svg { width: min(340px, 100%); height: auto; }
+.ob-lock { animation: ob-bob 2.4s ease-in-out infinite; }
+@keyframes ob-bob { 50% { transform: translateY(-3px); } }
+.ob-ill { width: 100%; height: auto; display: block; border-radius: 6px; overflow: hidden; }
+.ob-examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.ob-example { margin: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+.ob-example figcaption { font-size: 13px; line-height: 1.4; }
+.ob-example small { color: var(--muted); }
+.ob-size { font-size: 11px; color: var(--muted); }
+.ob-ba { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; }
+.ob-ba > div { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.ob-ba > div span { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.ob-ba-arrow { transform: rotate(-90deg); color: var(--ai); }
+.ob-flow { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; }
+.ob-flow-item { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 13px; width: 140px; padding: 12px 8px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); }
+.ob-flow-item svg { color: var(--accent); }
+.ob-flow-item small { color: var(--muted); }
+.ob-flow-arrow { width: 22px; height: 2px; background: linear-gradient(90deg, var(--accent), var(--ai)); position: relative; }
+.ob-flow-arrow::after { content: ''; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--ai); }
+.ob-sizes { display: flex; flex-direction: column; gap: 5px; }
+.ob-size-row { display: grid; grid-template-columns: 180px 1fr 64px; gap: 10px; align-items: center; font-size: 13px; }
+.ob-size-bar { height: 8px; border-radius: 99px; background: var(--panel-3); overflow: hidden; }
+.ob-size-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--ai)); border-radius: 99px; }
+.ob-size-mb { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ob-mock { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); font-size: 13px; }
+.ob-mock-head { display: flex; justify-content: space-between; align-items: center; }
+.ob-mock-card { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); }
+.ob-mock-btn { padding: 3px 10px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 12px; }
+.ob-mock-btn--danger { background: transparent; border: 1px solid rgba(255, 95, 109, .6); color: #ffc3c8; }
+.ob-mock-meter { height: 6px; border-radius: 99px; background: var(--panel-3); overflow: hidden; }
+.ob-mock-meter span { display: block; width: 28%; height: 100%; background: var(--accent); }
+.ob-pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--panel-3); color: var(--text-2); }
+.ob-pill--ok { background: rgba(60, 207, 142, .16); color: #8fe8c0; }
+.ob-reco { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: center; padding: 14px; border-radius: 12px; border: 1px solid rgba(155, 123, 255, .45); background: rgba(155, 123, 255, .08); }
+.ob-reco-text { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ob-reco-text p { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.45; }
+.ob-badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--ai); color: #fff; }
+.ob-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 16px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.ob-dots { display: flex; gap: 6px; }
+.ob-dots button { width: 8px; height: 8px; padding: 0; border-radius: 99px; border: 0; background: var(--border-strong); cursor: pointer; transition: width .2s, background .2s; }
+.ob-dots button.is-on { width: 22px; background: var(--accent); }
+.ob-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+@media (max-width: 600px) {
+  .ob { padding: 0; align-items: end; }
+  .ob-card { border-radius: 14px 14px 0 0; max-height: 92dvh; }
+  .ob-body { padding: 22px 16px 8px; }
+  .ob-reco { grid-template-columns: 1fr; }
+  .ob-size-row { grid-template-columns: 1fr 80px 56px; }
+  .ob-step h2 { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .ob-card, .ob-body, .ob-lock { animation: none; } }

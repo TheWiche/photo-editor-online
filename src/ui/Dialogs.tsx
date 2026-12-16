@@ -4,7 +4,7 @@ import { useEditor } from '../core/store';
 import { Dialog, Segmented, Slider } from './controls';
 import { Icon } from './icons';
 import { Kbd } from './Tooltip';
-import { SHORTCUTS } from './useShortcuts';
+import { getShortcuts } from './useShortcuts';
 import { useUI } from './uiStore';
 import { readPref, writePref } from './storage';
 
@@ -155,8 +155,8 @@ export function ShortcutsDialog() {
     <Dialog open={open} onClose={() => useUI.getState().openDialog(null)} title="Atajos de teclado">
       <table className="shortcuts">
         <tbody>
-          {SHORTCUTS.map((s) => (
-            <tr key={s.keys}><td>{s.keys.includes('/') || s.keys === 'Flechas' || s.keys === 'Espacio' ? <kbd>{s.keys}</kbd> : <Kbd keys={s.keys} />}</td><td>{s.action}</td></tr>
+          {getShortcuts().map((s) => (
+            <tr key={s.keys}><td>{s.keys.includes('/') || s.keys === 'Flechas' || s.keys === 'Espacio' || s.keys === 'Alt+clic' ? <kbd>{s.keys}</kbd> : <Kbd keys={s.keys} />}</td><td>{s.action}</td></tr>
           ))}
         </tbody>
       </table>

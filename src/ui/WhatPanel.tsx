@@ -1,5 +1,6 @@
 import { selectEffectiveTool, useEditor } from '../core/store';
 import { toolInfo } from '../core/tools';
+import { useToolList } from '../core/toolRegistry';
 import { Icon } from './icons';
 import { Kbd } from './Tooltip';
 import { useUI } from './uiStore';
@@ -10,6 +11,7 @@ export function WhatPanel() {
   const hasDoc = useEditor((s) => !!s.doc);
   const open = useUI((s) => s.whatOpen);
   const setOpen = useUI((s) => s.setWhatOpen);
+  useToolList();
   if (!open || !hasDoc) return null;
   const t = toolInfo(tool);
   return (
@@ -20,10 +22,10 @@ export function WhatPanel() {
           <Icon name="x" size={14} />
         </button>
       </header>
-      <h3>{t.label} <Kbd keys={t.shortcut} /></h3>
+      <h3>{t.label} {t.shortcut && <Kbd keys={t.shortcut} />}</h3>
       <p>{t.what}</p>
       <ol>{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-      <p className="what-tip"><Icon name="info" size={14} /> {t.tip}</p>
+      {t.tip && <p className="what-tip"><Icon name="info" size={14} /> {t.tip}</p>}
     </aside>
   );
 }

@@ -329,10 +329,12 @@ function PortraitDialog() {
     <Dialog open={open} onClose={close} wide title={mode === 'bokeh' ? 'Modo retrato (bokeh)' : 'Efecto 3D (parallax)'} footer={footer}>
       <div className="apr">
         <div className="apr-stage">
-          <canvas ref={canvasRef} width={480} height={320} onPointerDown={onCanvasClick} aria-label={mode === 'bokeh' ? 'Vista previa: haz clic para elegir el punto de enfoque' : 'Vista previa del efecto 3D: clic para fijar el plano quieto'} />
-          {ready && mode === 'bokeh' && !showDepth && (
-            <span className="apr-focus" style={{ left: `${params.focusX * 100}%`, top: `${params.focusY * 100}%`, position: 'absolute' }} aria-hidden="true" />
-          )}
+          <div className="apr-canvas-wrap">
+            <canvas ref={canvasRef} width={480} height={320} onPointerDown={onCanvasClick} aria-label={mode === 'bokeh' ? 'Vista previa: haz clic para elegir el punto de enfoque' : 'Vista previa del efecto 3D: clic para fijar el plano quieto'} />
+            {ready && mode === 'bokeh' && !showDepth && (
+              <span className="apr-focus" style={{ left: `${params.focusX * 100}%`, top: `${params.focusY * 100}%` }} aria-hidden="true" />
+            )}
+          </div>
           {ready && previewing && <span className="apr-badge">Actualizando…</span>}
           {phase.kind === 'depth' && (
             <div className="apr-overlay"><div><span className="spinner" aria-hidden="true" /><span>{phase.text}</span><small className="muted">Todo se calcula en tu dispositivo.</small></div></div>

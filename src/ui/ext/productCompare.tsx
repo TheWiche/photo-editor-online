@@ -55,7 +55,7 @@ export function CompareOverlay() {
     if (!open || !el || !doc) return;
     const calc = () => {
       const r = el.getBoundingClientRect();
-      const k = Math.min(r.width / doc.width, r.height / doc.height);
+      const k = Math.min((r.width - 32) / doc.width, (r.height - 32) / doc.height); // 32 = padding del área
       setBox({ w: Math.max(10, Math.floor(doc.width * k)), h: Math.max(10, Math.floor(doc.height * k)) });
     };
     calc();

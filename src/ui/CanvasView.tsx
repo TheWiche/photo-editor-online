@@ -5,8 +5,12 @@ import {
   bumpLiveEdit, createCanvas, ctx2d, docToLocal, hitTest, layerCenter, layerCorners, layerSize,
   setLiveEdit, toDoc, toScreen, ViewportRenderer, type AnyCanvas, type Ctx2D, type ViewTransform,
 } from '../core/render';
+import { getSelection, selectionOutline, subscribeSelection } from '../core/selection';
+import { selectionForLayer } from '../core/selectionOps';
 import { selectActiveLayer, selectEffectiveTool, useEditor } from '../core/store';
+import { _bindViewport, getTool, type OverlayView, type ToolDef, type ToolPointerContext } from '../core/toolRegistry';
 import { useUI } from './uiStore';
+import './tools';
 
 const ACCENT = '#4f8cff';
 const HANDLE = 9;
@@ -19,7 +23,8 @@ type Gesture =
   | { kind: 'scale'; id: string; center: Point; dist0: number; sx: number; sy: number; key: string }
   | { kind: 'rotate'; id: string; center: Point; a0: number; rot: number; key: string }
   | { kind: 'crop'; mode: 'move' | 'new' | Handle; start: Point; rect: Rect }
-  | { kind: 'stroke'; layerId: string; canvas: AnyCanvas; ctx: Ctx2D; last: Point; radius: number; erase: boolean; color: string; hardness: number; alpha: number; mask: boolean }
+  | { kind: 'stroke'; layerId: string; canvas: AnyCanvas; ctx: Ctx2D; last: Point; radius: number; erase: boolean; color: string; hardness: number; alpha: number; mask: boolean; sel: AnyCanvas | null; dab: AnyCanvas | null }
+  | { kind: 'tool'; def: ToolDef }
   | { kind: 'pinch'; dist: number; mid: Point };
 
 const st = () => useEditor.getState();
@@ -67,15 +72,60 @@ function cropResize(g: Extract<Gesture, { kind: 'crop' }>, p: Point, W: number, 
 }
 
 function stamp(g: Extract<Gesture, { kind: 'stroke' }>, p: Point) {
-  const { ctx, radius: r } = g;
-  const grad = ctx.createRadialGradient(p.x, p.y, r * Math.min(0.98, g.hardness), p.x, p.y, r);
+  const { radius: r } = g;
+  // Con selección: el toque se prepara en un parche, se recorta con la selección y luego se aplica.
+  let ctx: Ctx2D = g.ctx, ox = 0, oy = 0, size = 0;
+  if (g.sel) {
+    size = Math.ceil(r * 2) + 2;
+    ox = Math.floor(p.x - r) - 1; oy = Math.floor(p.y - r) - 1;
+    if (!g.dab || g.dab.width < size) g.dab = createCanvas(size, size);
+    ctx = ctx2d(g.dab);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, size, size);
+  }
+  const cx = p.x - ox, cy = p.y - oy;
+  const grad = ctx.createRadialGradient(cx, cy, r * Math.min(0.98, g.hardness), cx, cy, r);
   grad.addColorStop(0, g.color);
   grad.addColorStop(1, g.color.replace(/,\s*[\d.]+\)$/, ',0)'));
-  ctx.globalCompositeOperation = g.erase ? 'destination-out' : 'source-over';
+  ctx.globalCompositeOperation = g.sel ? 'source-over' : g.erase ? 'destination-out' : 'source-over';
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
+  if (g.sel && g.dab) {
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(g.sel, ox, oy, size, size, 0, 0, size, size);
+    g.ctx.globalCompositeOperation = g.erase ? 'destination-out' : 'source-over';
+    g.ctx.drawImage(g.dab, 0, 0, size, size, ox, oy, size, size);
+  }
+}
+
+/** Hormigas marchando: contorno de la selección con trazo discontinuo animado. */
+function drawAnts(ctx: CanvasRenderingContext2D, t: ViewTransform) {
+  const path = selectionOutline();
+  if (!path) return;
+  ctx.save();
+  const dpr = ctx.getTransform().a;
+  ctx.setTransform(dpr * t.zoom, 0, 0, dpr * t.zoom, dpr * t.ox, dpr * t.oy);
+  ctx.lineWidth = 1 / t.zoom;
+  ctx.strokeStyle = '#000';
+  ctx.setLineDash([]);
+  ctx.stroke(path);
+  ctx.strokeStyle = '#fff';
+  ctx.setLineDash([4 / t.zoom, 4 / t.zoom]);
+  ctx.lineDashOffset = -((performance.now() / 60) % 8) / t.zoom;
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+function drawBrushCircle(ctx: CanvasRenderingContext2D, at: Point, rr: number, dashed = false) {
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  ctx.beginPath(); ctx.arc(at.x, at.y, rr + 1, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#fff';
+  ctx.setLineDash(dashed ? [4, 3] : []);
+  ctx.beginPath(); ctx.arc(at.x, at.y, rr, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 function hexToRgba(hex: string, a: number): string {
@@ -102,6 +152,11 @@ export function CanvasView() {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg').trim();
     if (bg) r.background = bg;
     r.overlay = drawOverlay;
+    r.imageOverride = (ctx, t, comp) => {
+      const def = getTool(selectEffectiveTool(st()));
+      return def?.drawImage ? def.drawImage(ctx, overlayView(t), comp) : false;
+    };
+    _bindViewport(() => r.request(), () => r.composite());
     const sync = () => {
       const s = st();
       r.setScene({ doc: s.doc, masks: s.masks, compare: s.compare, view: s.view });
@@ -134,7 +189,25 @@ export function CanvasView() {
       }
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => { unsub(); ro.disconnect(); canvas.removeEventListener('wheel', onWheel); r.destroy(); };
+    // Hormigas marchando: redibuja la superposición a ~12 fps mientras hay selección.
+    const ants = window.setInterval(() => { if (getSelection() && !document.hidden) r.request(); }, 85);
+    const unsubSel = subscribeSelection(() => r.request());
+    // Activación/desactivación de herramientas del registro.
+    let prevTool = st().tool;
+    getTool(prevTool)?.onActivate?.();
+    const unsubTool = useEditor.subscribe((s) => {
+      if (s.tool === prevTool) return;
+      const g = gesture.current;
+      if (g?.kind === 'tool') { g.def.onCancel?.(); gesture.current = null; }
+      getTool(prevTool)?.onDeactivate?.();
+      prevTool = s.tool;
+      getTool(prevTool)?.onActivate?.();
+      r.request();
+    });
+    return () => {
+      unsub(); unsubSel(); unsubTool(); clearInterval(ants); ro.disconnect(); canvas.removeEventListener('wheel', onWheel); r.destroy();
+      _bindViewport(() => {}, () => null);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -145,7 +218,7 @@ export function CanvasView() {
     const doc = s.doc!;
     const active = selectActiveLayer(s);
     ctx.save();
-    if (active && active.visible && (tool === 'move' || tool === 'rotate' || tool === 'text')) {
+    if (active && active.visible && (active.kind !== 'adjustment' || active.bitmap) && (tool === 'move' || tool === 'rotate' || tool === 'text')) {
       const pts = layerCorners(active).map((p) => toScreen(t, p));
       ctx.strokeStyle = ACCENT;
       ctx.lineWidth = 1.5;
@@ -205,16 +278,48 @@ export function CanvasView() {
       ctx.fillText(label, a.x + w / 2, ly + 11);
     }
     if ((tool === 'brush' || tool === 'eraser') && hover.current) {
-      const rr = (s.brush.size / 2) * t.zoom;
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      ctx.beginPath(); ctx.arc(hover.current.x, hover.current.y, rr + 1, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#fff';
-      ctx.setLineDash(tool === 'eraser' ? [4, 3] : []);
-      ctx.beginPath(); ctx.arc(hover.current.x, hover.current.y, rr, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
+      drawBrushCircle(ctx, hover.current, (s.brush.size / 2) * t.zoom, tool === 'eraser');
     }
     ctx.restore();
+    drawAnts(ctx, t);
+    const def = getTool(tool);
+    if (def && !def.builtin) {
+      ctx.save();
+      try { def.drawOverlay?.(ctx, overlayView(t)); } catch (err) { console.error(err); }
+      ctx.restore();
+      if (def.brushRadius && hover.current) drawBrushCircle(ctx, hover.current, Math.max(1, def.brushRadius() * t.zoom));
+    }
+  }
+
+  function overlayView(t: ViewTransform): OverlayView {
+    const hs = hover.current;
+    return {
+      t, zoom: t.zoom, toScreen: (p) => toScreen(t, p), toDoc: (p) => toDoc(t, p),
+      hover: hs ? toDoc(t, hs) : null, hoverScreen: hs, doc: st().doc!,
+      composite: () => renderer.current?.composite() ?? null, time: performance.now(),
+    };
+  }
+
+  function toolCtx(e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }, isDown: boolean): ToolPointerContext | null {
+    const s = st();
+    const t = tf();
+    if (!s.doc || !t) return null;
+    const sp = local(e);
+    const p = toDoc(t, sp);
+    const layer = selectActiveLayer(s);
+    const pe = e as PointerEvent;
+    return {
+      p, screen: sp, local: layer ? docToLocal(layer, p) : p, event: pe as PointerEvent,
+      pressure: typeof pe.pressure === 'number' && pe.pressure > 0 ? pe.pressure : 0.5,
+      shift: e.shiftKey, alt: e.altKey, mod: e.ctrlKey || e.metaKey, isDown,
+      doc: s.doc, layer, selection: getSelection(), view: s.view, zoom: t.zoom,
+      toLocal: (q, l) => { const L = l ?? layer; return L ? docToLocal(L, q) : q; },
+      toScreen: (q) => toScreen(t, q),
+      composite: () => renderer.current?.composite() ?? null,
+      requestRedraw: () => renderer.current?.request(),
+      setCursor,
+      toast,
+    };
   }
 
   /* ------------------------------ helpers ------------------------------ */
@@ -234,6 +339,12 @@ export function CanvasView() {
     const t = tf();
     if (!t || !s.doc) { setCursor('default'); return; }
     const p = toDoc(t, sp);
+    const def = getTool(tool);
+    if (def && !def.builtin) {
+      const c = typeof def.cursor === 'function' ? def.cursor(p) : def.cursor;
+      setCursor(c ?? (def.brushRadius ? 'none' : 'crosshair'));
+      return;
+    }
     switch (tool) {
       case 'hand': setCursor(gesture.current?.kind === 'pan' ? 'grabbing' : 'grab'); return;
       case 'brush': case 'eraser': setCursor('none'); return;
@@ -264,7 +375,9 @@ export function CanvasView() {
     const s = st();
     const layer = selectActiveLayer(s);
     if (!layer) { toast('Selecciona una capa en el panel Capas'); return; }
-    if (layer.kind !== 'image' || !layer.bitmap) { toast('El pincel y el borrador funcionan sobre capas de imagen'); return; }
+    const eraserLike = s.tool === 'eraser' || s.brush.mode === 'mask';
+    const adjRegion = layer.kind === 'adjustment' && !!layer.bitmap && eraserLike;
+    if (!adjRegion && (layer.kind !== 'image' || !layer.bitmap)) { toast('El pincel y el borrador funcionan sobre capas de imagen'); return; }
     if (layer.locked) { toast('La capa está bloqueada: desbloquéala en el panel Capas'); return; }
     if (!layer.visible) { toast('La capa está oculta'); return; }
     const { w, h } = layerSize(layer);
@@ -284,6 +397,7 @@ export function CanvasView() {
       radius: Math.max(0.5, s.brush.size / 2 / scale), erase: eraser, mask,
       color: mask ? `rgba(255,255,255,${s.brush.opacity})` : hexToRgba(s.color, 1),
       hardness: s.brush.hardness, alpha: mask ? 1 : s.brush.opacity,
+      sel: selectionForLayer(layer), dab: null,
     };
     gesture.current = g;
     setLiveEdit({ layerId: layer.id, kind: mask ? 'mask' : 'paint', canvas, opacity: g.alpha, version: 0 });
@@ -353,6 +467,7 @@ export function CanvasView() {
     if (pointers.current.size === 2) {
       const cur = gesture.current;
       if (cur?.kind === 'stroke') setLiveEdit(null);
+      if (cur?.kind === 'tool') cur.def.onCancel?.();
       const [a, b] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
       return;
@@ -363,6 +478,13 @@ export function CanvasView() {
     if (e.button === 2) return;
     const key = `g${++gestureSeq.current}`;
     const active = selectActiveLayer(s);
+    const def = getTool(tool);
+    if (def && !def.builtin) {
+      const c = toolCtx(e, true);
+      if (c && def.onPointerDown) { gesture.current = { kind: 'tool', def }; try { def.onPointerDown(c); } catch (err) { console.error(err); toast(`Error: ${(err as Error).message}`, 'error'); } }
+      renderer.current?.request();
+      return;
+    }
     switch (tool) {
       case 'hand':
         gesture.current = { kind: 'pan', sx: sp.x, sy: sp.y, panX: s.view.panX, panY: s.view.panY };
@@ -432,6 +554,14 @@ export function CanvasView() {
     const g = gesture.current;
     if (!g || !t || !s.doc) {
       hoverCursor(sp);
+      const def = getTool(selectEffectiveTool(s));
+      if (def && !def.builtin && def.onPointerMove && t && s.doc) { const c = toolCtx(e, false); if (c) def.onPointerMove(c); }
+      renderer.current?.request();
+      return;
+    }
+    if (g.kind === 'tool') {
+      const c = toolCtx(e, true);
+      if (c) { try { g.def.onPointerMove?.(c); } catch (err) { console.error(err); } }
       renderer.current?.request();
       return;
     }
@@ -485,6 +615,11 @@ export function CanvasView() {
       return;
     }
     gesture.current = null;
+    if (g?.kind === 'tool') {
+      if (e.type === 'pointercancel') g.def.onCancel?.();
+      else { const c = toolCtx(e, false); if (c) { try { g.def.onPointerUp?.(c); } catch (err) { console.error(err); toast(`Error: ${(err as Error).message}`, 'error'); } } }
+      renderer.current?.request();
+    }
     if (g?.kind === 'stroke') {
       if (e.type === 'pointercancel') setLiveEdit(null); else void endStroke(g);
     }
@@ -500,6 +635,8 @@ export function CanvasView() {
     const t = tf();
     if (!s.doc || !t) return;
     const tool = selectEffectiveTool(s);
+    const def = getTool(tool);
+    if (def && !def.builtin) { const c = toolCtx(e, false); if (c) def.onDoubleClick?.(c); renderer.current?.request(); return; }
     if (tool === 'hand') { s.fitToScreen(); return; }
     if (tool === 'crop') { s.applyCrop(); return; }
     if (tool === 'move') {

@@ -57,7 +57,8 @@
 .aip-detail { margin: 0 0 0 40px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aip-error { margin: 0 0 0 40px; font-size: 12px; color: #ffc3c8; }
 .aip-result { margin-left: 40px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius-sm); background: var(--panel); border: 1px solid var(--border); font-size: 12.5px; }
-.aip-result--doc { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.aip-result--doc { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.aip-result--doc > span { flex: 1 1 140px; }
 .aip-result--doc > span { display: flex; gap: 6px; align-items: center; color: var(--text-2); }
 .aip-result-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .aip-result textarea { width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; font: 12.5px/1.45 var(--font); }
@@ -80,6 +81,7 @@
 @media (max-width: 760px) { .apr { grid-template-columns: 1fr; } }
 .apr-stage { position: relative; background: repeating-conic-gradient(#262932 0 25%, #1d2027 0 50%) 0 0 / 16px 16px; border-radius: var(--radius); overflow: hidden; display: grid; place-items: center; min-height: 240px; }
 .apr-stage canvas { display: block; max-width: 100%; max-height: min(62vh, 560px); height: auto; cursor: crosshair; }
+.apr-canvas-wrap { position: relative; display: inline-block; line-height: 0; max-width: 100%; }
 .apr-focus { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4); pointer-events: none; }
 .apr-focus::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #fff; border-radius: 50%; }
 .apr-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 11, 15, .6); color: var(--text); text-align: center; padding: 16px; }
